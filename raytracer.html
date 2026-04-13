@@ -1,0 +1,290 @@
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+    <style>
+        body {
+            margin: 0;
+            background-color:
+                #000;
+            overflow: hidden;
+        }
+    </style>
+</head>
+
+<body>
+    <p style="position: absolute; left: 50%; top: 50%; color: white; font-size: 30px;">+</p>
+    <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+    <script>
+
+        // Scene Setup
+
+        const scene = new THREE.Scene;
+        scene.background = new THREE.Color(0x87CEEB);
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 50);
+        const renderer = new THREE.WebGLRenderer();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        const ambientLight = new THREE.AmbientLight(0xffffff, 2);
+        scene.add(ambientLight);
+        const sunLight = new THREE.DirectionalLight(0xffffff, 1.5);
+        sunLight.position.set(100, 100, 100);
+        scene.add(sunLight);
+        const raytracer = new THREE.Raycaster();
+        raytracer.near = .01;
+        raytracer.far = 100;
+
+        // Variables
+
+        const player = new THREE.Group();
+        scene.add(player);
+        const head = new THREE.Group();
+        player.add(head);
+        head.position.y = 2;
+        head.add(camera);
+        let yaw = 0;
+        let pitch = 0;
+        sensitivity = 0.002;
+        moveSpeed = 0.083;
+
+        // RT emissive map setup
+
+        const resolution = 10
+        const size = resolution * resolution
+
+        const data1 = new Uint8Array(4 * size);
+        const texture1 = new THREE.DataTexture(data1, resolution, resolution, THREE.RGBAFormat);
+        texture1.magFilter = THREE.LinearFilter;
+        texture1.minFilter = THREE.LinearFilter;
+        
+        const data2 = new Uint8Array(4 * size);
+        const texture2 = new THREE.DataTexture(data2, resolution, resolution, THREE.RGBAFormat);
+        texture2.magFilter = THREE.LinearFilter;
+        texture2.minFilter = THREE.LinearFilter;
+
+        const data3 = new Uint8Array(4 * size);
+        const texture3 = new THREE.DataTexture(data3, resolution, resolution, THREE.RGBAFormat);
+        texture3.magFilter = THREE.LinearFilter;
+        texture3.minFilter = THREE.LinearFilter;
+
+        const data4 = new Uint8Array(4 * size);
+        const texture4 = new THREE.DataTexture(data4, resolution, resolution, THREE.RGBAFormat);
+        texture4.magFilter = THREE.LinearFilter;
+        texture4.minFilter = THREE.LinearFilter;
+ 
+
+
+        // function definitions
+        let camPos = new THREE.Vector3();
+        let raytracerpos = new THREE.Vector3();
+        let dir = new THREE.Vector3();
+        let index;
+        let meshWidth;
+        let meshHeight;
+        let xIncrement;
+        let zIncrement;
+        let startX;
+        let startZ;
+        let mat;
+        function raytrace(mesh, texture, array) {
+            index = 0
+            meshWidth = mesh.geometry.parameters.width;
+            meshHeight = mesh.geometry.parameters.height;
+            xIncrement = (meshWidth / resolution);
+            zIncrement = (meshHeight / resolution);
+            startX = mesh.position.x - ((meshWidth / 2) - (xIncrement / 2));
+            startZ = mesh.position.z + ((meshHeight / 2) - (zIncrement / 2));
+            raytracerpos.set(startX, mesh.position.y, startZ);
+            for (let i = 0; i < resolution; i++) {
+                for (let j = 0; j < resolution; j++) {
+                    dir.subVectors(raytracerpos, camPos).normalize;
+                    dir.y *= -1;
+                    raytracer.set(raytracerpos, dir)
+                    const intersects = raytracer.intersectObjects(scene.children, true);
+
+                    if (intersects.length > 0) {
+                        mat = intersects[0].object.material;
+                        array[index] = mat.color.r * 255;
+                        array[index + 1] = mat.color.g * 255;
+                        array[index + 2] = mat.color.b * 255;
+                        array[index + 3] = 0;
+                        index += 4
+                    } else {
+                        array[index] = 0;
+                        array[index + 1] = 0;
+                        array[index + 2] = 0;
+                        array[index + 3] = 0;
+                        index += 4
+                    }
+
+                    raytracerpos.x += xIncrement;
+                }
+                raytracerpos.z -= zIncrement;
+                raytracerpos.x = startX;
+            }
+            texture.needsUpdate = true;
+        }
+
+        function loadTexture(source) {
+            const loader = new THREE.TextureLoader();
+            const texture = loader.load(source);
+            texture.colorSpace = THREE.SRGBColorSpace;
+            return texture;
+        }
+
+        function createReflector() {
+
+        }
+
+        // event listeners
+
+        const keys = {};
+
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            delete keys[e.code];
+        });
+
+        window.addEventListener('click', () => {
+            renderer.domElement.requestPointerLock();
+        });
+
+        window.addEventListener('mousemove', (event) => {
+
+            yaw -= event.movementX * sensitivity;
+            pitch -= event.movementY * sensitivity;
+
+            pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, pitch));
+
+            head.rotation.order = "YXZ";
+
+            head.rotation.x = pitch;
+            player.rotation.y = yaw;
+        });
+
+        window.addEventListener('mousedown', (event) => {
+            if (document.pointerLockElement === renderer.domElement && event.button === 0) {
+                // fire
+            }
+        });
+
+        window.addEventListener('mousedown', (event) => {
+            if (document.pointerLockElement === renderer.domElement && event.button === 2) {
+                // aim mode
+            }
+        });
+
+        window.addEventListener('resize', function () {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // textures
+
+        const mapTexture = loadTexture("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAAXNSR0IArs4c6QAAAJBJREFUKFNjDA/0+s/AwMDw5vljBhFJWRCT4ciJsww2FsZgsccv3zEYGugzMDpb6P6HcUCKzl+4CJZAZzNKS4r/B+lGVoBsOozNCLIapghmJTaTwQrB9kABssnIGsEKYcbDaJhiGA0Sx+pGbKGA1eqvP/6AgwfZZHDwgMIP2W3I7oVpQjEROaBvPHwFD3SQQQA3aXpkQ6plIgAAAABJRU5ErkJggg==");
+        const forestCamo = loadTexture("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAAXNSR0IArs4c6QAAAHpJREFUKFNjVHHT/P//0S8GGBDh/MPwVpSLAVkMJMeIrhAkCFL85jsLWC+MzaisofwfZhqjHBumSXJsYGmwQrguNIXIGuEKYaaCrMRqMrLVMDeBaJgGEBvkMbCJMBOwmQR3PzbPgDTAACyYUHyNHjTIYQsOR3Td2EIBAMsfUItB0qRJAAAAAElFTkSuQmCC")
+
+        // geometries
+        const groundGeometry = new THREE.PlaneGeometry(100, 100);
+        const obGeometry = new THREE.BoxGeometry(2, 2, 2);
+        cellGeo = new THREE.PlaneGeometry(5, 5);
+
+        // materials
+
+        const groundMaterial = new THREE.MeshLambertMaterial({ map: mapTexture });
+        const obMaterial = new THREE.MeshLambertMaterial({ color: "green" })
+        cellMat1 = new THREE.MeshLambertMaterial({ color: 0x000088, transparent: true, opacity: 0.5, emissive: 0xffffff, emissiveMap: texture1, emissiveIntensity: 1.0 })
+        cellMat2 = new THREE.MeshLambertMaterial({ color: 0x000088, transparent: true, opacity: 0.5, emissive: 0xffffff, emissiveMap: texture2, emissiveIntensity: 1.0 })
+        cellMat3 = new THREE.MeshLambertMaterial({ color: 0x000088, transparent: true, opacity: 0.5, emissive: 0xffffff, emissiveMap: texture3, emissiveIntensity: 1.0 })
+        cellMat4 = new THREE.MeshLambertMaterial({ color: 0x000088, transparent: true, opacity: 0.5, emissive: 0xffffff, emissiveMap: texture4, emissiveIntensity: 1.0 })
+
+        // meshes
+
+        const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+        ground.rotation.x = -Math.PI / 2;
+        scene.add(ground);
+
+        const ob = new THREE.Mesh(obGeometry, obMaterial);
+        ob.position.y = 2;
+        ob.position.z = -5
+        scene.add(ob);
+
+        const cell1 = new THREE.Mesh(cellGeo, cellMat1);
+        cell1.position.set(0, 0.001, -5)
+        cell1.rotateX(-Math.PI / 2)
+        scene.add(cell1);
+
+        const cell2 = new THREE.Mesh(cellGeo, cellMat2);
+        cell2.position.set(6, 0.001, 6)
+        cell2.rotateX(-Math.PI / 2)
+        scene.add(cell2);
+
+        const cell3 = new THREE.Mesh(cellGeo, cellMat3);
+        cell3.position.set(-5, 0.001, 5)
+        cell3.rotateX(-Math.PI / 2)
+        scene.add(cell3);
+
+        const cell4 = new THREE.Mesh(cellGeo, cellMat4);
+        cell4.position.set(6, 0.001, -2)
+        cell4.rotateX(-Math.PI / 2)
+        scene.add(cell4);
+        rtcounter = 1
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (keys["KeyW"]) {
+                player.translateZ(-moveSpeed);
+            }
+
+            if (keys["KeyS"]) {
+                player.translateZ(moveSpeed);
+            }
+
+            if (keys["KeyA"]) {
+                player.translateX(-moveSpeed);
+            }
+
+            if (keys["KeyD"]) {
+                player.translateX(moveSpeed);
+            }
+
+            camera.getWorldPosition(camPos);
+
+            if (rtcounter == 1) {
+                raytrace(cell1, texture1, data1);
+            }
+
+            if (rtcounter == 2) {
+                raytrace(cell2, texture2, data2);
+            }
+            
+            if (rtcounter == 3) {
+                raytrace(cell3, texture3, data3);
+            }
+
+            if (rtcounter == 4) {
+                raytrace(cell4, texture4, data4);
+            }
+
+            if (rtcounter < 4) {
+                rtcounter += 1;
+            } else {
+                rtcounter = 0;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+    </script>
+</body>
+
+</html>
